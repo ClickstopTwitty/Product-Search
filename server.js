@@ -11,12 +11,17 @@ const PASSWORD = process.env.APP_PASSWORD || "";
 const DOMAINS = (process.env.SITE_DOMAINS || "uscargocontrol.com,fastenersplus.com")
   .split(",").map(s => s.trim()).filter(Boolean);
 
+const BRANDS = {
+  uscc: ["uscargocontrol.com"],
+  fp: ["fastenersplus.com"]
+};
+
 const PROMPT = `You identify products from a photo for warehouse staff at a company that sells cargo control products (straps, chains, binders, hooks, tie-downs, nets, tarps) and fasteners (bolts, nuts, screws, washers, anchors).
 
 Steps:
 1. Study the photo. Note product type, size/length/grade/thread/working load clues, color, material, and ALL legible text, stamps, or part numbers.
 2. Use web search (restricted to our two sites) to find the exact product or the closest look-alikes. Try several queries: the visible part number first if there is one, then descriptive keywords.
-3. Part number rule: Report ONLY our own part number, meaning the SKU or item number the website itself lists for the product. Ignore manufacturer, vendor, supplier, and MPN numbers, even if they are printed on the product, visible in the photo, or shown on the page. If the photo shows a vendor number, use it only as a search term, then report our SKU from the matching product page. The number MUST come from the product page. Never guess or invent one. If you cannot find our SKU, leave part_number empty.
+3. Part number rule: report ONLY our own SKU / item number as shown on our product page (the one we sell and ship under). Do NOT report manufacturer, vendor, or supplier part numbers, even if they appear in the photo or on the page. The SKU MUST be taken from the search results or product page. Never guess or invent one. If you can't find it, say so.
 
 Respond with ONLY a JSON object, no markdown:
 {"seen":"one-line description of what's in the photo","visible_text":["..."],"matches":[{"part_number":"","title":"","url":"","match":"exact|similar","confidence":"high|medium|low","reason":"one short sentence","confirm":"what to verify (length, grade, WLL...) or empty string"}]}
@@ -27,14 +32,15 @@ function extractJson(text) {
   if (a === -1 || b === -1) throw new Error("no json");
   return JSON.parse(text.slice(a, b + 1));
 }
-const hostOk = u => {
+const hostOk = (u, DOMAINS) => {
   try { const h = new URL(u).hostname.replace(/^www\./, ""); return DOMAINS.some(d => h === d || h.endsWith("." + d)); }
   catch { return false; }
 };
 
 app.post("/api/identify", async (req, res) => {
   if (PASSWORD && req.get("x-app-password") !== PASSWORD) return res.status(401).json({ error: "bad_password" });
-  const { image, mediaType = "image/jpeg" } = req.body || {};
+  const { image, mediaType = "image/jpeg", brand } = req.body || {};
+  const domains = BRANDS[brand] || DOMAINS;
   if (!image) return res.status(400).json({ error: "no_image" });
 
   try {
@@ -42,7 +48,7 @@ app.post("/api/identify", async (req, res) => {
       { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
       { type: "text", text: PROMPT }
     ]}];
-    const tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 8, allowed_domains: DOMAINS }];
+    const tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 8, allowed_domains: domains }];
 
     let resp;
     for (let i = 0; i < 4; i++) {
@@ -59,7 +65,7 @@ app.post("/api/identify", async (req, res) => {
     }
     const text = resp.content.filter(b => b.type === "text").map(b => b.text).join("");
     const out = extractJson(text);
-    out.matches = (out.matches || []).filter(m => m.part_number && m.url && hostOk(m.url))
+    out.matches = (out.matches || []).filter(m => m.part_number && m.url && hostOk(m.url, domains))
       .map(m => ({ ...m, verified_link: seenUrls.has(m.url) }));
     res.json(out);
   } catch (e) {
