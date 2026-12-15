@@ -24,6 +24,7 @@ a.btn{text-decoration:none}
 <h1>Part Finder</h1><p class="sub">Snap a photo, get the part number from our sites.</p>
 <div class="card hidden" id="pwCard"><input type="password" id="pw" placeholder="Team password" autocomplete="current-password"></div>
 <div class="card">
+  <select id="brand" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;margin-bottom:10px"><option value="">All brands</option><option value="uscc">US Cargo Control</option><option value="fp">Fasteners Plus</option></select>
   <img id="preview" class="hidden" alt="Product photo">
   <label class="btn" for="photo" id="photoBtn">Take or choose photo</label>
   <input type="file" id="photo" accept="image/*" capture="environment">
@@ -42,7 +43,7 @@ $("go").onclick=async function(){
   $("go").disabled=true;$("out").innerHTML="";$("status").textContent="Searching our sites… this can take 10–30 seconds.";
   try{
     var pw=$("pw").value;try{sessionStorage.setItem("pw",pw)}catch(e){}
-    var r=await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json","x-app-password":pw},body:JSON.stringify({image:await b64(blob),mediaType:"image/jpeg"})});
+    var r=await fetch("/api/identify",{method:"POST",headers:{"Content-Type":"application/json","x-app-password":pw},body:JSON.stringify({image:await b64(blob),mediaType:"image/jpeg",brand:$("brand").value})});
     if(r.status===401){$("pwCard").classList.remove("hidden");throw new Error("Enter the team password above.")}
     if(!r.ok)throw new Error("Search failed. Try again.");
     render(await r.json());$("status").textContent="";
